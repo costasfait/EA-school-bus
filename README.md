@@ -1,7 +1,7 @@
 # EA School Bus — Home Assistant integration
 
 Tracks the **EA** school bus in Home Assistant, using the live
-position the parent portal ([parents.ea.gr](https://parents.ea.gr/routeSel.asp))
+position the parent portal 
 shows while the bus is on its route.
 
 - 🚌 `device_tracker.ea_school_bus`: the bus on the HA map, so zones work for arrival and departure
