@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "EA School Bus (parents.ea.gr)",
+        "description": "Parent portal login of Ελληνογερμανική Αγωγή.",
+        "data": {
+          "email": "Login (email)",
+          "password": "Password",
+          "sst_id": "Student id (only if you have more than one child)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-enter the parent portal password",
+        "data": { "password": "Password" }
+      }
+    },
+    "error": {
+      "invalid_auth": "Login rejected by parents.ea.gr",
+      "cannot_connect": "Could not reach parents.ea.gr"
+    },
+    "abort": {
+      "already_configured": "This account is already configured",
+      "reauth_successful": "Password updated"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling and watch windows",
+        "description": "The portal is only checked around today's scheduled times (1st row = pick-up, 2nd row = delivery).",
+        "data": {
+          "poll_seconds": "Position poll interval while driving (s)",
+          "pickup_before_min": "Start watching before pick-up (min)",
+          "pickup_after_min": "Keep watching after pick-up (min)",
+          "delivery_before_min": "Start watching before delivery (min)",
+          "delivery_after_min": "Keep watching after delivery (min)"
+        }
+      }
+    }
+  }
+}

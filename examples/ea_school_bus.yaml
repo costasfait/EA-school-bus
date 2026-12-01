@@ -1,0 +1,144 @@
+# Home Assistant package: EA school bus zones + arrival/departure automations
+# Put in /config/packages/ea_school_bus.yaml and make sure configuration.yaml has:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Entities created by the MQTT script (auto-discovery):
+#   device_tracker.ea_school_bus            -> map position, zone state
+#   binary_sensor.ea_school_bus_driving     -> on while a route is live on the portal
+#   sensor.ea_school_bus_route              -> active route id (attrs: today's schedule)
+#   sensor.ea_school_bus_gps_time           -> timestamp of last GPS fix
+
+zone:
+  # Adjust the coordinates by dragging the zones in Settings > Areas & zones if needed.
+  - name: EA School
+    latitude: 37.994838     # map centre the portal uses (school, Pallini) - verify
+    longitude: 23.890808
+    radius: 250
+    icon: mdi:school
+  - name: Bus stop home
+    latitude: 0.0           # <-- set to your home stop
+    longitude: 0.0
+    radius: 120
+    icon: mdi:bus-stop
+  - name: Bus approaching home
+    latitude: 0.0           # same point as the stop, larger radius = early warning
+    longitude: 0.0
+    radius: 1500
+    icon: mdi:bus-alert
+    passive: true
+
+input_datetime:
+  ea_bus_departed_school:
+    name: Bus left school
+    has_date: true
+    has_time: true
+  ea_bus_arrived_home:
+    name: Bus arrived at home stop
+    has_date: true
+    has_time: true
+
+automation:
+  - id: ea_bus_left_school
+    alias: "EA bus: left school"
+    trigger:
+      - platform: zone
+        entity_id: device_tracker.ea_school_bus
+        zone: zone.ea_school
+        event: leave
+    condition:
+      - condition: state
+        entity_id: binary_sensor.ea_school_bus_driving
+        state: "on"
+    action:
+      - service: input_datetime.set_datetime
+        target: { entity_id: input_datetime.ea_bus_departed_school }
+        data: { timestamp: "{{ now().timestamp() }}" }
+      - service: notify.notify           # change to notify.mobile_app_<your_phone>
+        data:
+          title: "🚌 School bus"
+          message: "Left school (route {{ states('sensor.ea_school_bus_route') }})."
+
+  - id: ea_bus_approaching_home
+    alias: "EA bus: approaching home"
+    trigger:
+      - platform: zone
+        entity_id: device_tracker.ea_school_bus
+        zone: zone.bus_approaching_home
+        event: enter
+    condition:
+      - condition: state
+        entity_id: binary_sensor.ea_school_bus_driving
+        state: "on"
+    action:
+      - service: notify.notify
+        data:
+          title: "🚌 School bus"
+          message: "About 1.5 km from home — time to head to the stop."
+
+  - id: ea_bus_arrived_home
+    alias: "EA bus: arrived at home stop"
+    trigger:
+      - platform: zone
+        entity_id: device_tracker.ea_school_bus
+        zone: zone.bus_stop_home
+        event: enter
+    action:
+      - service: input_datetime.set_datetime
+        target: { entity_id: input_datetime.ea_bus_arrived_home }
+        data: { timestamp: "{{ now().timestamp() }}" }
+      - service: notify.notify
+        data:
+          title: "🚌 School bus"
+          message: "Arrived at the home stop ({{ now().strftime('%H:%M') }})."
+
+  - id: ea_bus_left_home_stop
+    alias: "EA bus: left home stop (morning pickup)"
+    trigger:
+      - platform: zone
+        entity_id: device_tracker.ea_school_bus
+        zone: zone.bus_stop_home
+        event: leave
+    condition:
+      - condition: time
+        before: "10:00:00"
+    action:
+      - service: notify.notify
+        data:
+          title: "🚌 School bus"
+          message: "Picked up and left the home stop."
+
+  - id: ea_bus_delivery_late
+    alias: "EA bus: running late (10 min past scheduled delivery)"
+    trigger:
+      - platform: template
+        value_template: >
+          {% set d = states('sensor.ea_school_bus_delivery') %}
+          {{ d not in ['unknown','unavailable','none'] and
+             now() > as_datetime(d) + timedelta(minutes=10) and
+             now() < as_datetime(d) + timedelta(minutes=60) }}
+    condition:
+      - condition: template   # not already arrived today
+        value_template: >
+          {{ as_datetime(states('input_datetime.ea_bus_arrived_home')).date() != now().date()
+             if states('input_datetime.ea_bus_arrived_home') not in ['unknown','unavailable'] else true }}
+    action:
+      - service: notify.notify
+        data:
+          title: "🚌 School bus late"
+          message: >
+            Scheduled {{ as_timestamp(states('sensor.ea_school_bus_delivery')) | timestamp_custom('%H:%M') }},
+            not at the stop yet ({{ distance('device_tracker.ea_school_bus', 'zone.bus_stop_home') | round(1) }} km away).
+
+  - id: ea_bus_route_finished
+    alias: "EA bus: route finished"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.ea_school_bus_driving
+        from: "on"
+        to: "off"
+    action:
+      - service: logbook.log
+        data:
+          name: EA school bus
+          message: "Route finished — portal stopped showing the position."

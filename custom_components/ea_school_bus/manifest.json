@@ -1,0 +1,15 @@
+{
+  "domain": "ea_school_bus",
+  "name": "EA School Bus",
+  "codeowners": [
+    "@costasfait"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/costasfait/EA-school-bus",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/costasfait/EA-school-bus/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
