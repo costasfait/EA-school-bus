@@ -1,6 +1,6 @@
 # EA School Bus — Home Assistant integration
 
-Tracks the **Ελληνογερμανική Αγωγή** school bus in Home Assistant, using the live
+Tracks the **EA** school bus in Home Assistant, using the live
 position the parent portal ([parents.ea.gr](https://parents.ea.gr/routeSel.asp))
 shows while the bus is on its route.
 
@@ -55,4 +55,4 @@ Copy it to `/config/packages/`, set your stop's coordinates and your `notify.mob
 
 The integration logs in again by itself when the session expires. If the password changes, HA asks you to re-authenticate.
 
-*Unofficial. It is not affiliated with Ελληνογερμανική Αγωγή, and it uses only your own parent account.*
+*Unofficial.*
