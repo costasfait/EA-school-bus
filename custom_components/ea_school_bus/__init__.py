@@ -6,11 +6,26 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import EAAuthError, EAClient
 from .const import CONF_SST_ID, DOMAIN, PLATFORMS
 from .coordinator import EABusCoordinator
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+BUS_PICTURE_URL = "/ea_school_bus/bus.svg"
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Serve the yellow-bus picture used as the tracker's map marker."""
+    from pathlib import Path
+    from homeassistant.components.http import StaticPathConfig
+
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(BUS_PICTURE_URL, str(Path(__file__).parent / "www" / "bus.svg"), True)
+    ])
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

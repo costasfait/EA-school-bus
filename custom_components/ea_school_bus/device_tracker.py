@@ -13,6 +13,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class EABusTracker(EABusEntity, TrackerEntity):
     _attr_name = None                    # -> device_tracker.ea_school_bus
     _attr_icon = "mdi:bus-school"
+    _attr_entity_picture = "/ea_school_bus/bus.svg"   # yellow bus on the map instead of "ESB"
 
     def __init__(self, coordinator):
         super().__init__(coordinator, "tracker")
