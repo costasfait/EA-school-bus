@@ -22,6 +22,14 @@ class EAAuthError(Exception):
     """Wrong credentials."""
 
 
+class EAPortalError(Exception):
+    """Portal returned something unexpected (e.g. an expired-session page)."""
+
+
+def _is_route_page(text: str) -> bool:
+    return "routeInfo" in text or "Θέσης Σχολικού" in text or "mapid" in text
+
+
 def _is_login_page(url: str, text: str) -> bool:
     return "index.asp" in url or ('id="frmLogin"' in text and "strPassword" in text)
 
@@ -64,6 +72,10 @@ class EAClient:
         self._password = password
         self._sst_id = sst_id
 
+    def reset(self) -> None:
+        """Forget the current portal session (fresh login on next request)."""
+        self._s.cookie_jar.clear()
+
     async def login(self) -> None:
         async with self._s.get(BASE + "index.asp", timeout=TIMEOUT) as r:
             text = await r.text(errors="replace")
@@ -89,7 +101,16 @@ class EAClient:
 
     async def route_page(self) -> tuple[list[dict], dict | None]:
         params = {"sstId": self._sst_id} if self._sst_id else None
-        return parse_routes(await self._get("routeSel.asp", params))
+        text = await self._get("routeSel.asp", params)
+        if not _is_route_page(text):
+            # session silently invalid (not the login page, but not our page either):
+            # start a brand-new session and try once more
+            self.reset()
+            await self.login()
+            text = await self._get("routeSel.asp", params)
+            if not _is_route_page(text):
+                raise EAPortalError("routeSel.asp did not return the bus page")
+        return parse_routes(text)
 
     async def position(self, active: dict) -> tuple[float, float, str] | None:
         text = await self._get("get_position.asp", {

@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import EAAuthError, EAClient, parse_ts
+from .api import EAAuthError, EAClient, EAPortalError, parse_ts
 from .const import (
     CONF_DELIVERY_AFTER, CONF_DELIVERY_BEFORE, CONF_PICKUP_AFTER, CONF_PICKUP_BEFORE,
     CONF_POLL, DEFAULTS, DOMAIN, IDLE_SECONDS, WAITING_SECONDS,
@@ -34,7 +34,9 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
         self._schedule_checked: datetime | None = None
         self._windows: list[tuple[datetime, datetime, str]] = []
         self._failures = 0
+        self._last_window: str | None = None
         self._state: dict = {
+            "last_success": None,
             "routes": [], "active": None, "vehicle": None, "pickup": None, "delivery": None,
             "latitude": None, "longitude": None, "gps_time": None, "gps_raw": None,
             "stale": False, "window": None,
@@ -68,8 +70,11 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
             return data
         except EAAuthError as err:
             raise UpdateFailed(f"Login failed, check the credentials: {err}") from err
-        except (aiohttp.ClientError, TimeoutError) as err:
+        except Exception as err:  # noqa: BLE001 - never let polling stall
             self._failures += 1
+            self.client.reset()       # next attempt starts with a fresh login
+            if not isinstance(err, (aiohttp.ClientError, TimeoutError, EAPortalError)):
+                _LOGGER.exception("Unexpected error in EA School Bus update")
             if self.data is not None and self._failures <= MAX_SOFT_FAILURES:
                 _LOGGER.warning("EA portal error (%s/%s), keeping last data: %s",
                                 self._failures, MAX_SOFT_FAILURES, err)
@@ -88,6 +93,7 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
             and (self._schedule_checked is None or now - self._schedule_checked > timedelta(hours=1)))
         if need_schedule:
             routes, active = await self.client.route_page()
+            st["last_success"] = now
             self._day, self._schedule_checked = now.date(), now
             st["routes"] = routes
             self._build_windows(routes, now)
@@ -95,6 +101,12 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
 
         window = self._current_window(now)
         st["window"] = window
+        if window and window != self._last_window:
+            # entering a watch window: always start with a fresh portal session
+            _LOGGER.debug("EA entering %s window, fresh login", window)
+            self.client.reset()
+            await self.client.login()
+        self._last_window = window
         if window is None and active is None:
             st["active"] = st["vehicle"] = None
             self.update_interval = timedelta(seconds=IDLE_SECONDS)
@@ -104,6 +116,7 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
             routes, active = await self.client.route_page()
             if routes:
                 st["routes"] = routes
+        st["last_success"] = now
 
         st["active"] = active["route"] if active else None
         st["vehicle"] = active["vehicle"] if active else None
@@ -116,6 +129,6 @@ class EABusCoordinator(DataUpdateCoordinator[dict]):
             ts = parse_ts(raw)
             ts = ts.replace(tzinfo=dt_util.get_default_time_zone()) if ts else None
             st["stale"] = ts is not None and ts == st["gps_time"]
-            st.update(latitude=lat, longitude=lon, gps_time=ts, gps_raw=raw)
+            st.update(latitude=lat, longitude=lon, gps_time=ts, gps_raw=raw, last_success=dt_util.now())
         self.update_interval = timedelta(seconds=self._opt(CONF_POLL))
         return dict(st)

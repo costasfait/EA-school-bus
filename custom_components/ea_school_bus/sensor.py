@@ -1,5 +1,6 @@
 """Route + schedule sensors."""
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.const import EntityCategory
 
 from .const import DOMAIN
 from .entity import EABusEntity
@@ -12,6 +13,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         EATimeSensor(coordinator, "pickup", "Pickup", "mdi:home-export-outline"),
         EATimeSensor(coordinator, "delivery", "Delivery", "mdi:home-import-outline"),
         EATimeSensor(coordinator, "gps_time", "GPS time", "mdi:crosshairs-gps"),
+        EATimeSensor(coordinator, "last_success", "Last portal update", "mdi:cloud-check-outline",
+                     EntityCategory.DIAGNOSTIC),
     ])
 
 
@@ -35,8 +38,9 @@ class EARouteSensor(EABusEntity, SensorEntity):
 class EATimeSensor(EABusEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
-    def __init__(self, coordinator, key, name, icon):
+    def __init__(self, coordinator, key, name, icon, category=None):
         super().__init__(coordinator, key)
+        self._attr_entity_category = category
         self._key = key
         self._attr_name = name           # -> sensor.ea_school_bus_pickup / _delivery / _gps_time
         self._attr_icon = icon
